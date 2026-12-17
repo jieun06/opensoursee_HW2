@@ -1,5 +1,7 @@
 events {}
 http {
+  # __BACKEND_PORT__ is published from audio-blue/audio-green container port 80.
+  # Docker Desktop for macOS resolves host.docker.internal to the runner host.
   upstream voice_spectrum_backend { server host.docker.internal:__BACKEND_PORT__; }
   server {
     listen 8000;
