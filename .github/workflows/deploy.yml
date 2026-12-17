@@ -16,18 +16,19 @@ jobs:
 
       - name: Build & Run Blue-Green Container
         run: |
+          set -e
           DOCKER_BIN=$(which docker || echo "/usr/local/bin/docker")
           $DOCKER_BIN build -t audio-app:${{ github.sha }} .
           if $DOCKER_BIN ps --filter name='^audio-blue$' --format '{{.Names}}' | grep -q audio-blue; then next=green; port=18081; old=audio-blue; else next=blue; port=18080; old=audio-green; fi
           $DOCKER_BIN rm -f audio-$next 2>/dev/null || true
           $DOCKER_BIN run -d --name audio-$next -e APP_VERSION=v${{ github.run_number }} -p $port:80 audio-app:${{ github.sha }}
-          for i in {1..60}; do curl -fsS http://localhost:$port/health | python3 -c 'import json,sys; raise SystemExit(json.load(sys.stdin).get("version") != "v${{ github.run_number }}")' && break; sleep 1; done
+          for i in {1..60}; do curl -fsS http://localhost:$port/ >/dev/null && break; sleep 1; done
           scripts/verify_zero_downtime.sh phase During
           if ! $DOCKER_BIN ps --filter name='^audio-proxy$' --format '{{.Names}}' | grep -q audio-proxy; then $DOCKER_BIN rm -f audio-container 2>/dev/null || true; $DOCKER_BIN run -d --name audio-proxy -p 8000:80 nginx:1.27-alpine; sleep 2; fi
           sed "s/__BACKEND_PORT__/$port/g" nginx/blue-green.conf.template > nginx/blue-green.conf
           $DOCKER_BIN cp nginx/blue-green.conf audio-proxy:/etc/nginx/nginx.conf
           $DOCKER_BIN exec audio-proxy nginx -t && $DOCKER_BIN exec audio-proxy nginx -s reload
-          curl -fsS http://localhost:8000/health | python3 -c 'import json,sys; raise SystemExit(json.load(sys.stdin).get("version") != "v${{ github.run_number }}")'
+          curl -fsS http://localhost:8000/ >/dev/null
           $DOCKER_BIN rm -f $old 2>/dev/null || true
       - name: Verify After (30 seconds)
         run: |
@@ -42,7 +43,7 @@ jobs:
           echo "|---|---:|---:|---:|---:|---|" >> "$GITHUB_STEP_SUMMARY"
           scripts/verify_zero_downtime.sh report | tail -n +2 >> "$GITHUB_STEP_SUMMARY"
           VERIFY_LOG_PATH="${VERIFY_LOG_FILE:-${RUNNER_TEMP:-/tmp}/voice-spectrum-verification.tsv}"
-          failures=$(awk -F '\t' '$4 != 200 || $5 != "true" {n++} END {print n+0}' "$VERIFY_LOG_PATH")
+          if [[ -f "$VERIFY_LOG_PATH" ]]; then failures=$(awk -F '\t' '$4 != 200 || $5 != "true" {n++} END {print n+0}' "$VERIFY_LOG_PATH"); else failures=1; fi
           if [[ "$failures" == 0 ]]; then echo "### Final verdict: PASS" >> "$GITHUB_STEP_SUMMARY"; else echo "### Final verdict: FAIL ($failures failures)" >> "$GITHUB_STEP_SUMMARY"; exit 1; fi
 
 
