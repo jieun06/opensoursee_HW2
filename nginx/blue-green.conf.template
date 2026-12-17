@@ -1,0 +1,8 @@
+events {}
+http {
+  upstream voice_spectrum_backend { server host.docker.internal:__BACKEND_PORT__; }
+  server {
+    listen 8000;
+    location / { proxy_pass http://voice_spectrum_backend; proxy_set_header Host $host; proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for; proxy_connect_timeout 2s; proxy_read_timeout 180s; }
+  }
+}

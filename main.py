@@ -12,17 +12,29 @@ import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import numpy as np
-from fastapi import FastAPI, File, UploadFile, HTTPException
+from fastapi import FastAPI, File, UploadFile, HTTPException, Request
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
 ROOT = Path(__file__).parent
-app = FastAPI(title="Voice Spectrum Lab")
+APP_VERSION = os.getenv("APP_VERSION", "dev")
+app = FastAPI(title="Audio Signal Analyzer HW3 - CI/CD Pipeline" \
+"")
 app.mount("/static", StaticFiles(directory=ROOT / "static"), name="static")
+
+@app.middleware("http")
+async def add_version_header(request: Request, call_next):
+    response = await call_next(request)
+    response.headers["X-App-Version"] = APP_VERSION
+    return response
 
 @app.get("/")
 def index():
     return FileResponse(ROOT / "static" / "index.html")
+
+@app.get("/health")
+def health():
+    return {"status": "ok", "version": APP_VERSION}
 
 def chart_png(kind, y, sr, title):
     fig, ax = plt.subplots(figsize=(10, 4), dpi=110)
